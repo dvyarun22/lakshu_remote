@@ -18,70 +18,49 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
-      - name: Rebuild clean Android v2 project & valid Manifest
+      - name: Rebuild clean Android v2 project with compatible Gradle
         run: |
           mkdir -p /tmp/lakshu_keep/xml
+          [ -f "android/app/src/main/AndroidManifest.xml" ] && cp android/app/src/main/AndroidManifest.xml /tmp/lakshu_keep/AndroidManifest.xml
           [ -f "android/app/src/main/res/xml/network_security_config.xml" ] && cp android/app/src/main/res/xml/network_security_config.xml /tmp/lakshu_keep/xml/network_security_config.xml
 
           rm -rf android
           flutter create --platforms=android --org com.lakshu.remote --project-name lakshu_remote .
 
-          cat << 'EOF' > android/app/src/main/AndroidManifest.xml
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.RECORD_AUDIO" />
-
-              <application
-                  android:label="Lakshu's view"
-                  android:name="${applicationName}"
-                  android:icon="@mipmap/ic_launcher"
-                  android:usesCleartextTraffic="true"
-                  android:networkSecurityConfig="@xml/network_security_config">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:launchMode="singleTop"
-                      android:theme="@style/LaunchTheme"
-                      android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-                      android:hardwareAccelerated="true"
-                      android:windowSoftInputMode="adjustResize">
-                      <meta-data
-                          android:name="io.flutter.embedding.android.NormalTheme"
-                          android:resource="@style/NormalTheme" />
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-                  <meta-data
-                      android:name="flutterEmbedding"
-                      android:value="2" />
-              </application>
-          </manifest>
-          EOF
-
+          if [ -f "/tmp/lakshu_keep/AndroidManifest.xml" ]; then
+            cp /tmp/lakshu_keep/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
           if [ -f "/tmp/lakshu_keep/xml/network_security_config.xml" ]; then
             mkdir -p android/app/src/main/res/xml
             cp /tmp/lakshu_keep/xml/network_security_config.xml android/app/src/main/res/xml/network_security_config.xml
           fi
 
-          cat << 'EOF' >> android/build.gradle
+          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
+          if [ -f "android/settings.gradle" ]; then
+            sed -i 's/com.android.application" version "[^"]*"/com.android.application" version "8.3.2" apply false/' android/settings.gradle
+          fi
 
-          subprojects { subproject ->
-            afterEvaluate {
-              if (subproject.hasProperty('android')) {
-                subproject.android {
-                  if (compileSdkVersion == null) {
-                    compileSdk 34
-                  }
-                  defaultConfig {
-                    minSdk 21
-                  }
-                }
+          # FIX: "Cannot run Project.afterEvaluate(Closure) when the project is already evaluated"
+          # Replace root build.gradle with a clean one (no evaluationDependsOn / afterEvaluate hacks).
+          cat > android/build.gradle <<'GRADLE'
+          allprojects {
+              repositories {
+                  google()
+                  mavenCentral()
               }
-            }
           }
-          EOF
+
+          rootProject.buildDir = '../build'
+          subprojects {
+              project.buildDir = "${rootProject.buildDir}/${project.name}"
+          }
+
+          tasks.register("clean", Delete) {
+              delete rootProject.buildDir
+          }
+          GRADLE
+          sed -i 's/^          //' android/build.gradle
+          echo "---- android/build.gradle ----"; cat android/build.gradle
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
