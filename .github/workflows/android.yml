@@ -14,6 +14,22 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
+      - name: Rebuild clean Android v2 project
+        run: |
+          mkdir -p /tmp/lakshu_keep/xml
+          [ -f "android/app/src/main/AndroidManifest.xml" ] && cp android/app/src/main/AndroidManifest.xml /tmp/lakshu_keep/AndroidManifest.xml
+          [ -f "android/app/src/main/res/xml/network_security_config.xml" ] && cp android/app/src/main/res/xml/network_security_config.xml /tmp/lakshu_keep/xml/network_security_config.xml
+
+          rm -rf android
+          flutter create --platforms=android --org com.lakshu.remote --project-name lakshu_remote .
+
+          if [ -f "/tmp/lakshu_keep/AndroidManifest.xml" ]; then
+            cp /tmp/lakshu_keep/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          fi
+          if [ -f "/tmp/lakshu_keep/xml/network_security_config.xml" ]; then
+            mkdir -p android/app/src/main/res/xml
+            cp /tmp/lakshu_keep/xml/network_security_config.xml android/app/src/main/res/xml/network_security_config.xml
+          fi
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
