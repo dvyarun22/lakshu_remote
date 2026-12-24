@@ -18,7 +18,7 @@ jobs:
         with:
           flutter-version: '3.24.0'
           channel: 'stable'
-      - name: Rebuild clean Android v2 project with compatible Gradle
+      - name: Rebuild clean Android v2 project & patch plugin SDKs
         run: |
           mkdir -p /tmp/lakshu_keep/xml
           [ -f "android/app/src/main/AndroidManifest.xml" ] && cp android/app/src/main/AndroidManifest.xml /tmp/lakshu_keep/AndroidManifest.xml
@@ -35,10 +35,23 @@ jobs:
             cp /tmp/lakshu_keep/xml/network_security_config.xml android/app/src/main/res/xml/network_security_config.xml
           fi
 
-          sed -i 's|distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.7-all.zip|' android/gradle/wrapper/gradle-wrapper.properties
-          if [ -f "android/settings.gradle" ]; then
-            sed -i 's/com.android.application" version "[^"]*"/com.android.application" version "8.3.2" apply false/' android/settings.gradle
-          fi
+          cat << 'EOF' >> android/build.gradle
+
+          subprojects { subproject ->
+            afterEvaluate {
+              if (subproject.hasProperty('android')) {
+                subproject.android {
+                  if (compileSdkVersion == null) {
+                    compileSdk 34
+                  }
+                  defaultConfig {
+                    minSdk 21
+                  }
+                }
+              }
+            }
+          }
+          EOF
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
